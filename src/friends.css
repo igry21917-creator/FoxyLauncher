@@ -1,0 +1,21 @@
+[data-view=friends] #stage { --anchor:81.5% }
+.friends { display:grid; gap:12px; padding-bottom:18px }
+.friends section,#social-alert { background:#0d221ef5; border:1px solid #a7efcd24; border-radius:18px; padding:16px; display:grid; gap:10px; overflow-wrap:anywhere }
+.friends h3 { margin:0; color:var(--mint); font-size:15px }
+.friends small { display:block; color:#b5cfc4; line-height:1.5; font-size:13px }
+.friends .peer { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.friends .peer:has(#friend-code) { align-items:stretch }
+.friends .peer div,.friends strong,.friends input { flex:1; min-width:110px }
+.friends input { padding:9px 12px; border:1px solid var(--edge); border-radius:10px; color:inherit; background:#061510 }
+.friends i { width:9px; height:9px; background:#6e837b; border-radius:50% }
+.friends .live { background:#70efab; box-shadow:0 0 9px #70efab6b }
+.friends button,#social-alert button { padding:9px 13px; background:#23483d; color:#c2ffdd; border-radius:10px; font-size:13px; white-space:normal }
+.friends button:hover:enabled,#social-alert button:hover:enabled { background:#34654e }
+#social-alert { position:fixed; z-index:40; right:24px; bottom:110px; grid-template-columns:1fr auto auto; align-items:center; pointer-events:auto }
+#social-alert:empty { display:none }
+@media(max-height:660px){nav { gap:4px; padding-top:12px } nav button { height:6.5vh }}
+.friends .world-share { display:grid; gap:8px; padding-bottom:12px; border-bottom:1px solid #a7efcd24 }
+.friends .world-share button { background:#83efb3; color:#0a2b21; font-size:15px; font-weight:600 }
+.friends .world-share button:hover:enabled { background:#a2ffca }
+.friends .world-share .lan-warning { color:#ffda92 }
+.friends .world-share button:disabled { opacity:.55 }

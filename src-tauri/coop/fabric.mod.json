@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "foxy_lan",
+  "version": "1.0.0",
+  "name": "FoxyLauncher LAN",
+  "environment": "client",
+  "entrypoints": { "client": ["foxy.coop.FoxyLan"] },
+  "depends": { "offlinelan": "1.1.1", "fabric-screen-api-v1": "*" }
+}

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "FoxyLauncher",
+  "version": "0.1.1",
+  "identifier": "app.pine.minecraft.launcher",
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["foxylauncher"] } }
+  },
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "dragDropEnabled": true,
+        "title": "FoxyLauncher",
+        "resizable": true,
+        "maximizable": true,
+        "width": 1180,
+        "height": 780,
+        "minWidth": 880,
+        "minHeight": 650
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://cdn.modrinth.com https://api.schematicindex.com; connect-src 'self' ipc: http://ipc.localhost; font-src 'self'; worker-src 'self' blob:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "resources": {
+      "../LICENSE": "LICENSE",
+      "../THIRD-PARTY/": "THIRD-PARTY/"
+    }
+  }
+}

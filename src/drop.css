@@ -1,0 +1,32 @@
+#drop-overlay, #drop-notice {
+  position: fixed;
+  pointer-events: none;
+  color: #fff;
+  background: #122a2bef;
+  text-align: center;
+  border: 1px solid var(--mint);
+  border-radius: 20px;
+}
+#drop-overlay:popover-open {
+  inset: 14px;
+  width: auto;
+  height: auto;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  padding: 40px;
+  background: #102629ce;
+  border: 3px dashed var(--mint);
+  border-right-color: #ffae69;
+  border-bottom-color: #ffae69;
+  font-size: 19px;
+}
+#drop-overlay svg { width: 52px; height: 52px; color: var(--mint) }
+#drop-notice {
+  inset: auto 0 32px;
+  margin: auto;
+  padding: 12px 22px;
+  max-width: min(70vw, 600px);
+  overflow-wrap: anywhere;
+}

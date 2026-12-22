@@ -1,0 +1,45 @@
+#atmosphere-menu {
+  position:fixed; inset:calc(var(--top) + 16px) var(--pad) auto auto;
+  width:354px; margin:0; padding:0; color:inherit; background:#0b1e18;
+  border:0; border-radius:18px; box-shadow:0 16px 48px #0007;
+  max-height:calc(100dvh - var(--top) - 30px); overflow:auto;
+}
+#daytime { anchor-name:--weather-button }
+@supports (left:anchor(left)) {
+  #atmosphere-menu { position-anchor:--weather-button; right:anchor(right); top:calc(anchor(bottom) + 10px) }
+}
+.atmosphere,#crash-helper {
+  display:grid; gap:12px; padding:16px; border:1px solid var(--edge);
+  border-radius:18px; font-size:13px; background:var(--surface);
+}
+#panel .atmosphere { margin-bottom:14px }
+.atmosphere strong { font-size:15px; font-weight:550 }
+.atmosphere .check { justify-content:space-between; cursor:pointer }
+.atmosphere input[type=checkbox] { flex:none; accent-color:var(--mint); cursor:pointer }
+.atmosphere .check small { display:block; margin:5px 12px 0 0; line-height:1.45 }
+.atmosphere .check { align-items:flex-start }
+.manual-sky { display:grid; grid-template-columns:1.3fr 1fr; gap:10px }
+.manual-sky label { display:grid; gap:6px; color:var(--muted); min-width:0 }
+.manual-sky select {
+  background:#081e18; border:1px solid var(--edge); color:#e6fff1; border-radius:10px;
+  padding:9px 5px; width:100%; font:inherit; cursor:pointer;
+}
+.city-search { display:flex; gap:6px }
+.city-search input[type=text] { flex:1; margin:0 }
+.city-search button { flex:none }
+.city-search button,.forecast button { padding:8px 12px; background:#245542; color:var(--mint) }
+.city-results,.forecast { display:grid; gap:5px; overflow-wrap:anywhere }
+.city-results:empty,.forecast:empty,#crash-helper:empty { display:none }
+.city-results button { padding:8px; justify-content:flex-start; background:#ffffff08; text-align:left }
+.forecast span { color:var(--mint) }
+.atmosphere small { color:var(--muted); font-size:11px }
+#crash-helper {
+  position:absolute; z-index:3; left:calc(var(--rail) + var(--pad)); bottom:calc(var(--bottom) + var(--dock) + 12px);
+  width:min(400px,45vw); padding:18px; background:#142d26; box-shadow:var(--depth);
+  border-color:#ffac6066; gap:10px;
+}
+#crash-helper strong { display:flex; gap:9px; align-items:center; padding-right:26px; font-size:15px }
+#crash-helper strong svg { color:var(--orange); flex:none }
+#crash-helper small { color:#d4e4dc; overflow-wrap:anywhere; font-size:12px; max-height:6em; overflow:auto }
+#crash-helper [data-dismiss-crash] { position:absolute; right:9px; top:9px; padding:7px }
+#crash-helper .primary { background:var(--action); color:#21180b }

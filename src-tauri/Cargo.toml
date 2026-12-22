@@ -1,0 +1,43 @@
+[package]
+name = "foxy-launcher"
+version = "0.1.1"
+edition = "2021"
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+[dependencies]
+shlex = "2"
+tauri = { version = "2", features = [] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+semver = "1"
+toml = { version = "1", default-features = false, features = ["parse", "serde"] }
+tempfile = "3"
+chrono = "0.4"
+flate2 = "1"
+fastnbt = "2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+rfd = { version = "0.15", default-features = false }
+arboard = { version = "3", default-features = false, features = ["image-data"] }
+anyhow = "1"
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json"] }
+sha1 = { version = "0.10", features = ["oid"] }
+rsa = "0.9"
+base64 = "0.22"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
+discord-rich-presence = "1"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+md-5 = "0.10"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+png = "0.17"
+tokio = { version = "1", features = ["time", "process", "io-util", "macros", "fs"] }
+tokio-tungstenite = { version = "0.28", features = ["native-tls"] }
+futures-util = "0.3"
+windows = { version = "0.62", features = ["UI_Notifications", "Data_Xml_Dom", "Foundation"] }
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+[features]
+custom-protocol = ["tauri/custom-protocol"]

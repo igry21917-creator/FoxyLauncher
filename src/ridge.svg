@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 48" preserveAspectRatio="none" shape-rendering="crispEdges">
+  <defs>
+    <path id="fir" d="M0 0h2v4h2v4h2v3h-2v2h3v4h-3v2h4v5h-14v-5h4v-2h-3v-4h3v-2h-2v-3h2v-4h2z"/>
+  </defs>
+  <g fill="#092529">
+    <path opacity=".4" d="M0 14h6v3h6v4h9v4h6v-4h5v-4h7v4h5v4h6v4h18v-4h7v-4h4v-3h6v4h5v3h8v-4h6v-4h8v-3h8v34H0z"/>
+    <g opacity=".65"><use href="#fir" x="19" y="22"/><use href="#fir" x="34" y="28"/><use href="#fir" x="103" y="18"/><use href="#fir" x="91" y="28"/></g>
+    <use href="#fir" transform="translate(5 12) scale(1.5)"/><use href="#fir" x="25" y="26"/><use href="#fir" transform="translate(114 9) scale(1.6)"/>
+    <path d="M0 33h16v4h14v3h10v3h41v-3h16v-4h10v-4h13v16H0z"/>
+  </g>
+</svg>

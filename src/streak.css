@@ -1,0 +1,77 @@
+#streak { anchor-name:--flame }
+#tools #streak.silver { color:#62e8de; background:#154340 }
+#tools #streak.legend { color:#ffdb72; background:#483619 }
+#streak:is(.silver,.legend) svg { fill:currentColor; fill-opacity:.25 }
+#streak-menu {
+  position:fixed; inset:calc(var(--top) + 16px) var(--pad) auto auto; margin:0;
+  width:min(350px,95vw); max-height:calc(100dvh - var(--top) - 30px); overflow:auto;
+  padding:16px; background:linear-gradient(150deg,#17392c,#0b1e18 65%);
+  color:inherit; border:1px solid var(--edge); border-radius:18px; box-shadow:0 16px 48px #0007;
+  font-size:13px; font-variant-numeric:tabular-nums;
+}
+@supports (left:anchor(left)) {
+  #streak-menu { position-anchor:--flame; top:calc(anchor(bottom) + 10px); right:anchor(right) }
+}
+#streak-menu svg { width:16px; height:16px }
+.flame-title,.flame-next,.flame-replay { display:flex; align-items:center; gap:7px }
+.flame-title { font-size:16px; color:var(--orange) }
+.flame-title span,.flame-next { font-size:12px; color:var(--muted) }
+.flame-title span,.flame-next b,.flame-reward :is(i,svg) { margin-left:auto }
+.flame-next { margin-top:14px }
+#streak-menu progress { display:block; width:100%; height:6px; margin:6px 0 12px; appearance:none }
+#streak-menu progress::-webkit-progress-bar { background:#375145; border-radius:6px; overflow:hidden }
+#streak-menu progress::-webkit-progress-value { background:linear-gradient(90deg,#fc8535,#ffd171) }
+.flame-reward { width:100%; gap:9px; padding:9px 5px; text-align:left; justify-content:flex-start }
+.flame-reward b { min-width:36px; text-align:center; font-size:12px; color:var(--mint) }
+.flame-reward:disabled { opacity:.68 }
+.flame-reward .switch { flex-shrink:0 }
+.flame-preview,.flame-replay button { color:var(--mint); background:#214436; gap:8px; padding:10px }
+.flame-preview { width:100%; margin-top:12px }
+.flame-replay { margin-top:8px }
+.pet-coat { justify-content:space-between; margin-bottom:8px; color:var(--mint) }
+.pet-coat select { max-width:60% }
+.flame-replay button { flex:1; color:#ffda92; background:#433721 }
+.flame-replay select {
+  width:auto; font:inherit; padding:8px; color:inherit;
+  background:#18392c; border:1px solid var(--edge); border-radius:10px;
+}
+#streak-menu p { margin:8px 0; color:var(--mint) }
+
+[data-view=coats] #stage { --anchor:73% }
+#app[data-view=coats] #panel { width:51vw; padding-right:var(--pad) }
+[data-view=coats] .inner { max-width:660px }
+.wardrobe { display:grid; gap:14px }
+.coat-tabs,.wardrobe [data-coat] {
+  display:flex; gap:6px; padding:5px; border:1px solid var(--edge);
+  border-radius:16px; background:var(--surface);
+}
+.coat-tabs button { flex:1; padding:10px 4px; color:var(--muted); font-size:14px }
+.coat-tabs svg,.wardrobe [data-coat=auto] svg { width:17px; height:17px }
+.coat-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+.coat-grid [data-coat] { flex-direction:column; min-width:0; padding:8px 8px 14px }
+.wardrobe [data-coat]:is(:hover,[aria-pressed=true]) { border-color:var(--mint) }
+.wardrobe [data-coat][aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--mint); color:var(--mint) }
+.coat-art {
+  width:100%; height:clamp(62px,10vh,116px); display:grid; place-items:center;
+  border-radius:10px; margin-bottom:5px;
+  background:radial-gradient(ellipse at bottom,#a6582f,#311f21);
+}
+[data-coat="sakura"] .coat-art { background:radial-gradient(ellipse at bottom,#ac4c76,#37182d) }
+[data-coat="mint"] .coat-art { background:radial-gradient(ellipse at bottom,#248c83,#0c2935) }
+[data-coat="dusk"] .coat-art { background:radial-gradient(ellipse at bottom,#6953a9,#221d48) }
+[data-coat="100"] .coat-art { background:radial-gradient(ellipse at bottom,#468f9c,#172743) }
+[data-coat="1000"] .coat-art { background:radial-gradient(ellipse at bottom,#a44562,#291935) }
+.coat-art svg { width:72%; height:78%; max-height:110px; filter:drop-shadow(0 5px 0 #0002) }
+.coat-grid strong { font-size:clamp(14px,1.25vw,18px) }
+.coat-grid small { display:flex; align-items:center; gap:4px; font-size:12px }
+.coat-grid small svg { width:14px; height:14px }
+.wardrobe [data-coat=auto] { padding:11px; font-size:14px }
+.coat-actions { display:flex; gap:10px }
+.coat-actions button { flex:1; min-height:44px; font-size:14px; padding-inline:6px }
+#replay-coat { color:var(--mint); border:1px solid var(--glow); background:#18392c }
+@media(prefers-reduced-motion:reduce) { #replay-coat { display:none } }
+@media(max-height:730px) {
+  .wardrobe { gap:9px }
+  .coat-art { height:58px }
+  .coat-grid [data-coat] { padding:6px 6px 10px }
+}
