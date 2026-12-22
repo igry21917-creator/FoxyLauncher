@@ -4,6 +4,8 @@
 
 [Скачать установщик для Windows](https://github.com/igry21917-creator/FoxyLauncher/releases/latest) · [FoxyLauncher Hub](https://foxy-web-alpha.vercel.app)
 
+[Code signing policy](CODE_SIGNING.md) · [Конфиденциальность](PRIVACY.md) · [Выпуск через GitHub Actions](SIGNING.md)
+
 ## Установка
 
 1. В последнем релизе скачайте файл `FoxyLauncher_*_x64-setup.exe`.
