@@ -263,6 +263,30 @@ fn valid_address(s: &str, relay: &str) -> bool {
                 || (port == "25565" && host.parse().is_ok_and(public_ip))
         })
 }
+fn load_cache(dir: &Path, project: &str) -> Result<Cache> {
+    let path = dir.join("friends.json");
+    match fs::read(&path) {
+        Ok(bytes) => match serde_json::from_slice::<Cache>(&bytes) {
+            Ok(cache) => return Ok(cache),
+            Err(error) => {
+                let backup = dir.join(format!("friends.corrupt-{}.bak", Uuid::new_v4()));
+                fs::rename(&path, backup).context("Back up damaged friends cache")?;
+                eprintln!("Rebuilding damaged friends.json ({:?})", error.classify());
+            }
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    let id = Uuid::new_v4();
+    Ok(Cache {
+        friend_id: id.to_string(),
+        digits: (id.as_u128() % 10000) as u16,
+        // A missing cache is not a project switch. DPAPI binds the session to its project.
+        project: project.to_owned(),
+        ..Cache::default()
+    })
+}
+
 fn save(path: &Path, cache: &Cache) -> Result<()> {
     let mut disk = Cache {
         friend_id: cache.friend_id.clone(),
@@ -275,6 +299,7 @@ fn save(path: &Path, cache: &Cache) -> Result<()> {
     offline(&mut disk);
     let temp = tempfile::NamedTempFile::new_in(path)?;
     serde_json::to_writer(temp.as_file(), &disk)?;
+    temp.as_file().sync_all()?;
     temp.persist(path.join("friends.json"))?;
     Ok(())
 }
@@ -523,23 +548,14 @@ pub fn start(app: AppHandle) -> Result<()> {
         .into();
     config.supabase_anon_key =
         std::env::var("SUPABASE_ANON_KEY").unwrap_or(config.supabase_anon_key);
-    let mut cache: Cache = if dir.join("friends.json").exists() {
-        serde_json::from_slice(&fs::read(dir.join("friends.json"))?)?
-    } else {
-        let id = Uuid::new_v4();
-        Cache {
-            friend_id: id.to_string(),
-            digits: (id.as_u128() % 10000) as u16,
-            ..Cache::default()
-        }
-    };
-    offline(&mut cache);
     let configured_project =
         if valid_project(&config.supabase_url) && public_project_key(&config.supabase_anon_key) {
             config.supabase_url.as_str()
         } else {
             ""
         };
+    let mut cache = load_cache(dir, configured_project)?;
+    offline(&mut cache);
     protected::migrate(
         dir,
         &cache.project,
@@ -1012,6 +1028,40 @@ mod tests {
         assert!(!c.accept_reply(second_poll, false));
         let latest = c.begin_sync();
         assert!(c.accept_reply(latest, false));
+    }
+
+    #[test]
+    fn damaged_cache_is_backed_up_and_rebuilt_once() -> Result<()> {
+        for bytes in [&[0_u8; 169][..], b"", br#"{"people":["#] {
+            let dir = tempfile::tempdir()?;
+            let path = dir.path();
+            fs::write(path.join("friends.json"), bytes)?;
+            let project = "https://test.invalid";
+            let cache = load_cache(path, project)?;
+            assert_eq!(cache.project, project);
+            assert!(cache.people.is_empty() && cache.digits < 10000);
+            Uuid::parse_str(&cache.friend_id)?;
+            let backup = fs::read_dir(path)?.next().context("missing backup")??;
+            assert!(backup
+                .file_name()
+                .to_string_lossy()
+                .starts_with("friends.corrupt-"));
+            assert_eq!(fs::read(backup.path())?, bytes);
+            save(path, &cache)?;
+            assert_eq!(load_cache(path, project)?.friend_id, cache.friend_id);
+            assert_eq!(fs::read_dir(path)?.count(), 2);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn unreadable_cache_is_not_replaced() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("friends.json");
+        fs::create_dir(&path)?;
+        assert!(load_cache(dir.path(), "").is_err());
+        assert!(path.is_dir());
+        Ok(())
     }
 
     #[test]
