@@ -72,6 +72,9 @@ header { justify-content:space-between; padding:0 var(--pad); pointer-events:non
 }
 #update-status { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 0 14px; font-size:13px }
 #update-status span { flex:1 1 170px; overflow-wrap:anywhere; color:var(--muted) }
+.update-actions { display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-top:20px }
+#update-later { color:var(--muted); padding:8px 12px }
+#update-later:hover { color:var(--mint) }
 .update-source { overflow-wrap:anywhere; color:var(--mint); font-size:14px }
 #update-install { width:100%; margin-top:12px }
 #tools {

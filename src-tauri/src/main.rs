@@ -309,6 +309,7 @@ fn main() -> tauri::Result<()> {
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(game::SkinSession::default())
         .on_window_event(game::keep_skin_server_alive)
         .manage(links::Pending::default())

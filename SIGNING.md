@@ -1,10 +1,12 @@
 # Подпись Windows-релиза
 
-[Windows release](https://github.com/igry21917-creator/FoxyLauncher/actions/workflows/windows-release.yml) собирает лаунчер и NSIS-установщик на Windows x64. Пока SignPath Foundation не выдаст доступ, работает только тестовый запуск. Без подписи workflow не размещает установщик в Releases.
+[Windows release](https://github.com/igry21917-creator/FoxyLauncher/actions/workflows/windows-release.yml) собирает лаунчер и NSIS-установщик на Windows x64. До подключения SignPath Foundation установщик с подписью Tauri можно подготовить вручную. Для автоматической публикации из workflow также требуется Authenticode через SignPath.
 
 ## Проверка сборки
 
-Выберите **Actions → Windows release → Run workflow → main**. Ручной запуск проверяет версии из package.json, Cargo.toml и tauri.conf.json, собирает оба EXE и проверяет их метаданные. Он не отправляет файлы на подпись и не публикует релиз. Публичные параметры друзей берутся из переменных репозитория `FOXY_PROJECT_URL` и `FOXY_PUBLISHABLE_KEY`.
+Выберите **Actions → Windows release → Run workflow → main**. Ручной запуск проверяет версии из package.json, Cargo.toml и tauri.conf.json, собирает оба EXE и проверяет их метаданные. По умолчанию он не подписывает файлы и не публикует релиз. Публичные параметры друзей берутся из переменных репозитория `FOXY_PROJECT_URL` и `FOXY_PUBLISHABLE_KEY`.
+
+Для создания пакета обновления выберите `prepare_update` при запуске из main. Workflow использует секрет `TAURI_SIGNING_PRIVATE_KEY`, подписывает установщик и проверяет его встроенным открытым ключом. Скачайте артефакт `verified-installer-…`. Перед ручной публикацией проверьте версию и содержимое по [инструкции](RELEASE-SECURITY.md). Режим не вызывает SignPath и не публикует релиз.
 
 ## Однократная настройка после одобрения
 
@@ -26,6 +28,6 @@ git push origin "refs/tags/v$version"
 
 Workflow отправит два последовательных запроса на подпись. Подтвердите первый для `foxy-launcher.exe`, затем второй для `FoxyLauncher-setup.exe`. Ожидание каждого запроса ограничено 90 минутами. Для повтора после тайм-аута выберите **Re-run all jobs** и проверьте новые запросы.
 
-После проверки двух подписей и SHA-256 появится GitHub Release. Если релиз создан вручную через GitHub, событие published также запускает проверку. Workflow не заменяет существующие EXE. Создание тега до релиза позволяет избежать пустой страницы загрузки.
+После проверки двух подписей Windows, подписи Tauri и SHA-256 появится GitHub Release с установщиком и latest.json. Если релиз создан вручную через GitHub, событие published также запускает проверку. Workflow не заменяет существующие EXE. Создание тега до релиза позволяет избежать пустой страницы загрузки.
 
 Проверьте [скачивание через Hub](https://foxy-web-alpha.vercel.app/download) и свойства цифровой подписи скачанного файла. В [политике подписи](CODE_SIGNING.md) указаны роли и статус программы.

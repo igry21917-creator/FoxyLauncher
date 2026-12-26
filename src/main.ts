@@ -1545,7 +1545,7 @@ document.addEventListener("change", e => {
 let offer: api.LauncherUpdate | null = null;
 let updateError: Key | undefined;
 let checkingUpdate = false, updating = false;
-let updateTimer = 0, updateRequest = 0;
+let nextRemoteCheck = 0, promptedVersion = "";
 
 function updateLabel(item: api.LauncherUpdate) {
   return item.version ? tr("updateTo") + " v" + item.version : tr("updateRestart");
@@ -1560,62 +1560,83 @@ function renderUpdate() {
     button.ariaLabel = label;
     button.innerHTML = label ? icon("download") + "<b>" + esc(label) + "</b>" : "";
   }
-  button.disabled = activeJob() || skinBusy;
+  button.disabled = activeJob() || skinBusy || checkingUpdate;
   const area = q("#update-status");
   if (!area) return;
   const status = updating ? tr("updateInstalling") : checkingUpdate ? tr("updateChecking") :
     updateError ? tr(updateError) : offer ? offer.repo || tr("updateReady") :
-    tr("updateLocal");
+    tr("updateCurrent");
   area.innerHTML = `<span>${esc(status)}</span>
     ${offer ? `<button class="mint-action" id="update-now" ${button.disabled ? "disabled" : ""}>${esc(label)}</button>` : ""}
     <button class="mint-action" id="check-update" ${checkingUpdate || updating ? "disabled" : ""}>
       ${icon("refresh-cw")}${tr("updateCheck")}</button>`;
 }
 
-async function checkUpdate() {
-  if (!api.desktop || updating) return;
-  clearTimeout(updateTimer);
-  const request = ++updateRequest;
+async function checkUpdate(manual = false) {
+  if (!api.desktop || checkingUpdate || updating) return;
+  const localOnly = !manual && Date.now() < nextRemoteCheck;
   checkingUpdate = true;
-  updateError = undefined;
-  renderUpdate();
+  if (!localOnly) {
+    nextRemoteCheck = Date.now() + 60 * 60_000;
+    updateError = undefined;
+    renderUpdate();
+  }
   try {
-    const result = await api.checkLauncherUpdate();
-    if (request === updateRequest) offer = result;
+    const result = await api.checkLauncherUpdate(localOnly);
+    if (!localOnly || result || !offer?.repo) offer = result;
+    if (result) updateError = undefined;
   } catch (e) {
-    if (request !== updateRequest) return;
-    offer = null;
-    updateError = /missing_exe|missing_digest|invalid_digest/.test(String(e)) ? "updateAsset" : "updateCheckFailed";
-    log("failed", String(e));
+    if (!localOnly) {
+      offer = null;
+      nextRemoteCheck = Date.now() + 15 * 60_000;
+      updateError = /missing_exe|missing_digest|invalid_digest|missing_signature/.test(String(e)) ? "updateAsset" : "updateCheckFailed";
+      log("failed", String(e));
+    }
   } finally {
-    if (request === updateRequest) {
-      checkingUpdate = false;
+    checkingUpdate = false;
+    if (!updating) {
       renderUpdate();
-      updateTimer = window.setTimeout(checkUpdate, 30000);
+      suggestUpdate();
     }
   }
 }
 
+function suggestUpdate() {
+  if (!offer?.version || offer.version === promptedVersion || tab !== "home" ||
+      document.hidden || !document.hasFocus() || document.querySelector("dialog[open]")) return;
+  promptUpdate();
+}
+
 function promptUpdate() {
   const item = offer;
-  if (!item || activeJob() || skinBusy || dropping) return;
+  if (!item || activeJob() || skinBusy || dropping || checkingUpdate) return;
+  if (item.version) promptedVersion = item.version;
   const modal = dialog(updateLabel(item), `<p class="update-source">${esc(item.repo ? "https://github.com/" + item.repo : tr("updateReady"))}</p>
-    <p>${tr("updateConfirm")}</p>
-    <button class="mint-action" id="update-install">${icon("download")}${esc(updateLabel(item))}</button>`);
+    <p>${tr(item.repo ? "updateDownloadConfirm" : "updateConfirm")}</p>
+    <div class="update-actions">
+      <button class="mint-action" id="update-install">${icon("download")}${item.repo ? tr("updateInstall") : esc(updateLabel(item))}</button>
+      <button id="update-later">${tr("updateLater")}</button>
+    </div>`);
+  const later=q<HTMLButtonElement>("#update-later");
+  later.onclick=()=>modal.close();
   const install = q<HTMLButtonElement>("#update-install");
   install.onclick = async () => {
     if (activeJob() || skinBusy || dropping) return dropNotice(tr("updateBusy"));
+    if (item !== offer || checkingUpdate) { modal.close(); return dropNotice(tr("updateChanged")); }
     updating = true;
+    later.hidden = true;
     // Once confirmed, keep the restart notice visible until exit or failure.
     q<HTMLButtonElement>("#dismiss").disabled = true;
     modal.onclick = null;
     modal.oncancel = event => event.preventDefault();
     install.disabled = true;
-    install.textContent = tr("updateInstalling");
+    install.textContent = tr(item.repo ? "updateDownloading" : "updateInstalling");
     renderUpdate();
     try {
       await saving;
-      await api.installLauncherUpdate(item);
+      await api.installLauncherUpdate(item, percent=>{
+        install.textContent = percent === 100 ? tr("updateInstalling") : tr("updateDownloading") + " " + percent + "%";
+      });
     } catch (e) {
       updating = false;
       if (install.isConnected) {
@@ -1623,8 +1644,8 @@ function promptUpdate() {
         modal.close();
       }
       log("failed", String(e));
-      dropNotice(tr(String(e) === "busy" ? "updateBusy" : "updateFailed"));
-      void checkUpdate();
+      dropNotice(tr(String(e) === "busy" ? "updateBusy" : String(e)==="update_changed" ? "updateChanged" : "updateFailed"));
+      void checkUpdate(true);
     }
   };
 }
@@ -2568,7 +2589,7 @@ document.addEventListener("click", (e) => {
     target.closest(".build-card,.project.schematic")?.querySelector<HTMLButtonElement>("[data-build-materials],[data-materials]");
   if (!b || b.disabled) return;
   if (b.id === "launcher-update" || b.id === "update-now") promptUpdate();
-  else if (b.id === "check-update") void checkUpdate();
+  else if (b.id === "check-update") void checkUpdate(true);
   else if (b.dataset.city !== undefined) changeCity(cities[Number(b.dataset.city)],true);
   else if (b.hasAttribute("data-retry-weather")) void refreshWeather();
   else if (b.dataset.fix) fixCrash(b.dataset.fix);
@@ -2995,9 +3016,9 @@ async function boot() {
   paint();
   if (api.desktop) {
     void checkUpdate();
-    window.addEventListener("focus", () => {
-      if (!checkingUpdate) void checkUpdate();
-    });
+    window.setInterval(() => { if (!document.hidden) void checkUpdate(); }, 30000);
+    window.addEventListener("focus", () => void checkUpdate());
+    window.setInterval(suggestUpdate, 3000);
   }
   void refreshWeather();
   await api.subscribe(updateStatus, (line) => log(null, line), name => {

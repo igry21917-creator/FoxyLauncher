@@ -1,6 +1,6 @@
 # Code signing policy
 
-FoxyLauncher is preparing to apply to the [SignPath Foundation program](https://signpath.org/terms). Version 0.1.1 is unsigned. This page describes the process for future signed Windows releases.
+FoxyLauncher is preparing to apply to the [SignPath Foundation program](https://signpath.org/terms). Through version 0.1.3, the Windows installers have no Authenticode signature. Starting with 0.1.3, the launcher verifies a separate Tauri update signature before installing an update. This page describes the process for future Windows releases signed with SignPath.
 
 For releases approved and signed under the program, the attribution is **Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)**.
 

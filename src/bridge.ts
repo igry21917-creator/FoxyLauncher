@@ -1,4 +1,4 @@
-﻿import { invoke, isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 export type InstallRequest = { id:string; kind:"pack"|"schematic"; name:string; domain:string };
@@ -67,9 +67,12 @@ export type Runtime = [major: number, path: string, portable: boolean];
 export const versions: [string, Kind][] = [["1.21.1", "release"], ["1.20.4", "release"]];
 export const desktop = isTauri();
 export type LauncherUpdate = { repo:string; version:string; digest:string };
-export const checkLauncherUpdate = () => invoke<LauncherUpdate | null>("check_launcher_update");
-export const installLauncherUpdate = (expected:LauncherUpdate) =>
-  invoke<void>("install_launcher_update", {expected});
+export const checkLauncherUpdate = (localOnly = false) => invoke<LauncherUpdate | null>("check_launcher_update",{localOnly});
+export async function installLauncherUpdate(expected:LauncherUpdate, show:(percent:number)=>void) {
+  const stop=await listen<number>("launcher-update-progress", e=>show(e.payload));
+  try { await invoke<void>("install_launcher_update",{expected}); }
+  finally { stop(); }
+}
 const defaults: Profile = {
   prefs: {
     updateRepo: "",

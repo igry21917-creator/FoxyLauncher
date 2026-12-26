@@ -5,6 +5,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      prepare_update:
+        description: "Prepare a Tauri-signed update from main for manual review (no Authenticode or publication)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -158,11 +163,29 @@ jobs:
           $digest = (Get-FileHash signed-installer/FoxyLauncher-setup.exe).Hash
           "digest=$digest" >> $env:GITHUB_OUTPUT
 
+      - name: Sign the final installer for Tauri updates
+        if: steps.final.outputs.digest != '' || (github.event_name == 'workflow_dispatch' && inputs.prepare_update && github.ref == 'refs/heads/main')
+        id: update
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $source = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { 'FoxyLauncher-setup.exe' } else { 'signed-installer/FoxyLauncher-setup.exe' }
+          New-Item -ItemType Directory -Path update-release | Out-Null
+          Copy-Item -LiteralPath $source -Destination "update-release/FoxyLauncher_${version}_x64-setup.exe"
+          ./scripts/sign-update.ps1 -Directory update-release
+
+      - name: Verify update signature against embedded key
+        if: steps.update.outcome == 'success'
+        run: |
+          $env:FOXY_UPDATE_DIR = (Resolve-Path update-release).Path
+          cargo test --locked --manifest-path src-tauri/Cargo.toml update::tests::verify_release_package -- --ignored --exact
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.final.outputs.digest != ''
+        if: steps.update.outcome == 'success'
         with:
           name: verified-installer-${{ github.run_attempt }}
-          path: signed-installer/FoxyLauncher-setup.exe
+          path: update-release/
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -189,7 +212,6 @@ jobs:
           if ($tag -cnotmatch '^v(\d+\.\d+\.\d+)$') { throw 'Invalid tag' }
           $version = $Matches[1]
           $file = "FoxyLauncher_${version}_x64-setup.exe"
-          Move-Item FoxyLauncher-setup.exe $file
           if ((Get-FileHash $file).Hash -ne $env:EXPECTED) { throw 'Installer digest changed' }
           if ((Get-AuthenticodeSignature $file).Status -ne 'Valid') { throw 'Invalid signature' }
           $commit = gh api "repos/$repo/commits/$tag" --jq .sha
@@ -199,9 +221,9 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             $release = $existing | ConvertFrom-Json
             if ($release.isDraft -or $release.isPrerelease -or $release.assets.name -match '\.exe$') { throw 'Existing release cannot be updated' }
-            gh release upload $tag $file --repo $repo
+            gh release upload $tag $file latest.json SHA256SUMS.txt --repo $repo
             if ($LASTEXITCODE) { exit 1 }
             gh release edit $tag --repo $repo --notes "$($release.body)`n`n$notes"
           } else {
-            gh release create $tag $file --repo $repo --verify-tag --title "FoxyLauncher $version — Windows x64" --notes $notes
+            gh release create $tag $file latest.json SHA256SUMS.txt --repo $repo --verify-tag --title "FoxyLauncher $version — Windows x64" --notes $notes
           }
