@@ -15,7 +15,7 @@ Network requests disclose your IP address to the destination. The launcher conta
 - Friends and invitations use the configured [Supabase](https://supabase.com/privacy) project. The service processes account identifiers, chosen profile details, friendship requests, presence and invitations. Recipients can see the information needed to join a shared game. See [local mode](FRIENDS.md) to disable the configured backend.
 - Enabling live weather sends the selected city's coordinates to [Open-Meteo](https://open-meteo.com/en/terms). Turn off live weather in the launcher to stop forecast requests.
 - Discord activity sends status to the local [Discord](https://discord.com/privacy) client when enabled. Disable this integration in launcher settings to stop sharing it.
-- Sharing a game can expose a connection address to other players and route traffic through a chosen relay such as [playit.gg](https://playit.gg/privacy-policy/) or e4mc. Only share with trusted players. Stop hosting to close the session.
+- The offline server listens on this computer only. Public hosting via e4mc is disabled for offline profiles. Joining a remote world connects to the address supplied by its host.
 
 ## Questions and requests
 

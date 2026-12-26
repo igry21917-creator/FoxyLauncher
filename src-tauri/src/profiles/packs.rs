@@ -293,7 +293,9 @@ fn read_pack(path: &Path, base: &Path, memory: u32) -> Result<(Instance, PackSou
             .trim()
             .chars()
             .take(48)
-            .collect(),
+            .collect::<String>()
+            .trim_end()
+            .to_owned(),
         icon: "box".into(),
         game_version: index["dependencies"]["minecraft"]
             .as_str()
@@ -341,7 +343,10 @@ pub(crate) async fn import_path(app: &AppHandle, store: &Store, path: PathBuf) -
 }
 
 pub(crate) async fn import_confirmed(
-    app: &AppHandle, store: &Store, path: PathBuf, expected: Option<String>,
+    app: &AppHandle,
+    store: &Store,
+    path: PathBuf,
+    expected: Option<String>,
 ) -> Result<()> {
     let parent = store.minecraft.join("instances");
     check(&parent)?;
@@ -446,6 +451,40 @@ mod tests {
         mods::populate_pack(&download::client()?, &index, &base, |_| Ok(())).await?;
         assert_eq!(fs::read(base.join("config/test.txt"))?, b"client");
         assert!(!base.join("mods/server.jar").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn hub_pack_names_and_invalid_manifests() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let path = tmp.path().join("test.mrpack");
+        let mut zip = ZipWriter::new(fs::File::create(&path)?);
+        zip.start_file("modrinth.index.json", options())?;
+        serde_json::to_writer(
+            &mut zip,
+            &json!({
+                "formatVersion": 1, "game":"minecraft", "files":[],
+                "name":format!("  {} хвост", "я".repeat(47)), "dependencies":{"minecraft":"1.21.1"}
+            }),
+        )?;
+        zip.finish()?;
+        let (spec, _) = read_pack(&path, &tmp.path().join("out"), 2048)?;
+        assert_eq!(spec.name, "я".repeat(47));
+        for (i, index) in [json!({"format":1,"files":[]}), json!({"files":[]})]
+            .iter()
+            .enumerate()
+        {
+            let path = tmp.path().join("bad.foxpack");
+            let mut zip = ZipWriter::new(fs::File::create(&path)?);
+            zip.start_file("foxpack.json", options())?;
+            serde_json::to_writer(&mut zip, index)?;
+            if i == 1 {
+                zip.start_file("instance.json", options())?;
+                serde_json::to_writer(&mut zip, &sample())?;
+            }
+            zip.finish()?;
+            assert!(unpack(&path, &tmp.path().join(i.to_string())).is_err());
+        }
         Ok(())
     }
 

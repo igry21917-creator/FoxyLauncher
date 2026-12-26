@@ -44,6 +44,8 @@ struct Friend {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Cache {
+    #[serde(skip)]
+    revision: u64,
     friend_id: String,
     digits: u16,
     project: String,
@@ -55,6 +57,19 @@ struct Cache {
 }
 
 impl Cache {
+    fn begin_sync(&mut self) -> u64 {
+        self.revision += 1;
+        self.revision
+    }
+
+    fn accept_reply(&mut self, revision: u64, mutation: bool) -> bool {
+        if mutation {
+            // Invalidate polls started while the mutation was in flight.
+            self.revision += 1;
+        }
+        mutation || self.revision == revision
+    }
+
     fn acknowledge(&mut self, id: &str, sent: &str) {
         if let Some(friend) = self
             .people
@@ -146,6 +161,8 @@ impl Live {
 }
 
 pub(crate) struct Social {
+    http: reqwest::Client,
+    actions: AsyncMutex<()>,
     config: Config,
     cache: AsyncMutex<Cache>,
     pub live: Mutex<Live>,
@@ -537,6 +554,10 @@ pub fn start(app: AppHandle) -> Result<()> {
     }
     save(dir, &cache)?;
     app.manage(Social {
+        http: reqwest::Client::builder()
+            .timeout(Duration::from_secs(12))
+            .build()?,
+        actions: AsyncMutex::new(()),
         config,
         cache: AsyncMutex::new(cache),
         live: Mutex::default(),
@@ -546,11 +567,14 @@ pub fn start(app: AppHandle) -> Result<()> {
     tauri::async_runtime::spawn(async move {
         let social = app.state::<Social>();
         loop {
-            if let Err(e) = sync(&app, "sync", "").await {
+            let revision = social.cache.lock().await.begin_sync();
+            if let Err(e) = sync(&app, "sync", "", revision).await {
                 let mut cache = social.cache.lock().await;
-                offline(&mut cache);
-                if let Ok(mut l) = social.live.lock() {
-                    l.error = e.to_string();
+                if cache.revision == revision {
+                    offline(&mut cache);
+                    if let Ok(mut l) = social.live.lock() {
+                        l.error = e.to_string();
+                    }
                 }
             }
             let _ = app.emit("social:changed", ());
@@ -594,7 +618,7 @@ async fn realtime(app: AppHandle, url: String, jwt: String) -> Result<()> {
     Ok(())
 }
 
-async fn sync(app: &AppHandle, action: &str, target: &str) -> Result<()> {
+async fn sync(app: &AppHandle, action: &str, target: &str, revision: u64) -> Result<()> {
     let s = app.state::<Social>();
     let store = app.state::<Store>();
     let url = &s.config.supabase_url;
@@ -604,9 +628,8 @@ async fn sync(app: &AppHandle, action: &str, target: &str) -> Result<()> {
         valid_project(url) && public_project_key(key),
         "Supabase config"
     );
-    let http = reqwest::Client::builder()
-        .timeout(Duration::from_secs(12))
-        .build()?;
+    let http = &s.http;
+    let mutation = action != "sync";
     let mut session = s.session.lock().await;
     let now = chrono::Utc::now().timestamp();
     if session.1 <= now + 60 {
@@ -645,6 +668,8 @@ async fn sync(app: &AppHandle, action: &str, target: &str) -> Result<()> {
             let _ = realtime(a, endpoint, jwt).await;
         }));
     }
+    let token = session.0.clone();
+    drop(session);
     let playing = {
         let l = s.live.lock().map_err(|_| anyhow::anyhow!("social lock"))?;
         l.public_game().cloned().map(|mut presence| {
@@ -660,20 +685,29 @@ async fn sync(app: &AppHandle, action: &str, target: &str) -> Result<()> {
     let response = http
         .post(format!("{url}/rest/v1/rpc/foxy_sync"))
         .header("apikey", key)
-        .bearer_auth(&session.0)
+        .bearer_auth(&token)
         .json(&body)
         .send()
         .await?;
     if response.status() == 401 {
-        session.1 = 0;
+        let mut session = s.session.lock().await;
+        if session.0 == token {
+            session.1 = 0;
+        }
     }
     if response.status() == 409 && action == "sync" {
         let mut c = s.cache.lock().await;
+        if c.revision != revision {
+            return Ok(());
+        }
         c.digits = (c.digits + 1) % 10000;
         save(&store.folder, &c)?;
     }
     let mut people: Vec<Friend> = response.error_for_status()?.json().await?;
     let mut cache = s.cache.lock().await;
+    if !cache.accept_reply(revision, mutation) {
+        return Ok(());
+    }
     cache.filter_invites(&mut people);
     for friend in &mut people {
         if let Some(presence) = &mut friend.game {
@@ -742,7 +776,14 @@ pub(crate) async fn friends(
         ) {
             return Err("Unknown social action".into());
         }
-        sync(&app, &action, &target.unwrap_or_default())
+        // Serialize user changes, but never wait for a background poll.
+        let _action = if action == "sync" {
+            None
+        } else {
+            Some(s.actions.lock().await)
+        };
+        let revision = s.cache.lock().await.begin_sync();
+        sync(&app, &action, &target.unwrap_or_default(), revision)
             .await
             .map_err(|e| e.to_string())?;
     }
@@ -958,6 +999,19 @@ mod tests {
         assert!(!public_project_key("sb_secret_fixture"));
         assert!(!public_project_key(&local_key("service_role")));
         assert!(!public_project_key("sb_publishable_"));
+    }
+
+    #[test]
+    fn late_poll_cannot_overwrite_invitation() {
+        let mut c = Cache::default();
+        let slow_poll = c.begin_sync();
+        let invitation = c.begin_sync();
+        let second_poll = c.begin_sync();
+        assert!(c.accept_reply(invitation, true));
+        assert!(!c.accept_reply(slow_poll, false));
+        assert!(!c.accept_reply(second_poll, false));
+        let latest = c.begin_sync();
+        assert!(c.accept_reply(latest, false));
     }
 
     #[test]
