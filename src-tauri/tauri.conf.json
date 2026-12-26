@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "FoxyLauncher",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "identifier": "app.pine.minecraft.launcher",
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg4QkYzMDQxNTg0MzE2QjAKUldTd0ZrTllRVEMvaUV6Z09BSW1PS0RqT0RIVWVMVGUvZDBSOW5mVEs2YzhxMDdhRlpGTTJkd04K",
-      "endpoints": ["https://github.com/igry21917-creator/FoxyLauncher/releases/latest/download/latest.json"],
+      "endpoints": ["https://github.com/FoxyDevStudio/FoxyLauncher/releases/latest/download/latest-v2.json"],
       "requireSignedVersion": true,
       "windows": { "installMode": "passive" }
     },

@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'igry21917-creator/FoxyLauncher' && !github.event.release.prerelease
+    if: github.event.repository.id == 1507338802 && github.event.repository.owner.id == 365892581 && !github.event.release.prerelease
     runs-on: windows-2022
     timeout-minutes: 245
     outputs:
@@ -221,9 +221,9 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             $release = $existing | ConvertFrom-Json
             if ($release.isDraft -or $release.isPrerelease -or $release.assets.name -match '\.exe$') { throw 'Existing release cannot be updated' }
-            gh release upload $tag $file latest.json SHA256SUMS.txt --repo $repo
+            gh release upload $tag $file latest-v2.json latest.json SHA256SUMS.txt --repo $repo
             if ($LASTEXITCODE) { exit 1 }
             gh release edit $tag --repo $repo --notes "$($release.body)`n`n$notes"
           } else {
-            gh release create $tag $file latest.json SHA256SUMS.txt --repo $repo --verify-tag --title "FoxyLauncher $version — Windows x64" --notes $notes
+            gh release create $tag $file latest-v2.json latest.json SHA256SUMS.txt --repo $repo --verify-tag --title "FoxyLauncher $version — Windows x64" --notes $notes
           }

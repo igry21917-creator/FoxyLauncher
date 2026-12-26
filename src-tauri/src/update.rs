@@ -12,7 +12,7 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-const REPO: &str = "igry21917-creator/FoxyLauncher";
+const REPO: &str = "FoxyDevStudio/FoxyLauncher";
 const MAX_BYTES: u64 = 128 * 1024 * 1024;
 
 fn github_only(client: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
@@ -337,14 +337,24 @@ mod tests {
     }
 
     fn mock_updater() -> Result<tauri_plugin_updater::Updater> {
+        test_updater(false)
+    }
+
+    fn test_updater(legacy: bool) -> Result<tauri_plugin_updater::Updater> {
         let mut context = tauri::test::mock_context(tauri::test::noop_assets());
-        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json"))?;
+        let mut config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json"))?;
+        if legacy {
+            config["plugins"]["updater"]["endpoints"] = serde_json::json!([
+                "https://github.com/igry21917-creator/FoxyLauncher/releases/latest/download/latest.json"
+            ]);
+        }
         context
             .config_mut()
             .plugins
             .0
             .insert("updater".into(), config["plugins"]["updater"].clone());
-        context.package_info_mut().version = semver::Version::new(0, 1, 2);
+        context.package_info_mut().version = semver::Version::new(0, 1, if legacy { 5 } else { 2 });
         let app = tauri::test::mock_builder()
             .plugin(tauri_plugin_updater::Builder::new().build())
             .build(context)?;
@@ -353,6 +363,17 @@ mod tests {
             .target("windows-x86_64")
             .configure_client(github_only)
             .build()?)
+    }
+
+    fn check_legacy_manifest(current: &Update, old: &Update) -> Result<()> {
+        let mut expected = current.raw_json.clone();
+        let version = &current.version;
+        expected["platforms"]["windows-x86_64"]["url"] = format!(
+            "https://github.com/igry21917-creator/FoxyLauncher/releases/download/v{version}/FoxyLauncher_{version}_x64-setup.exe"
+        ).into();
+        ensure!(old.raw_json == expected, "legacy manifest mismatch");
+        ensure!(offer_for(old).is_err(), "legacy URL accepted by new client");
+        Ok(())
     }
 
     #[tokio::test]
@@ -367,6 +388,12 @@ mod tests {
         assert_eq!(offer.version, env!("CARGO_PKG_VERSION"));
         assert_eq!(bytes.len() as u64, size);
         assert_eq!(format!("{:x}", Sha256::digest(&bytes)), offer.digest);
+        let old = test_updater(true)?
+            .check()
+            .await?
+            .context("missing legacy release")?;
+        check_legacy_manifest(&update, &old)?;
+        assert!(old.download(|_, _| {}, || {}).await? == bytes);
         Ok(())
     }
 
@@ -374,7 +401,7 @@ mod tests {
     fn no_downgrades_or_unsigned_installers() -> Result<()> {
         let updater = mock_updater()?;
         let mut manifest = serde_json::json!({"version":"0.1.2","platforms":{"windows-x86_64":{
-            "url":"https://github.com/igry21917-creator/FoxyLauncher/releases/download/v0.1.3/FoxyLauncher_0.1.3_x64-setup.exe",
+            "url":"https://github.com/FoxyDevStudio/FoxyLauncher/releases/download/v0.1.3/FoxyLauncher_0.1.3_x64-setup.exe",
             "sha256":"00".repeat(32),"size":123,"signature":""
         }}});
         assert!(updater.restore_update(manifest.clone())?.is_none());
@@ -393,7 +420,11 @@ mod tests {
     #[ignore = "Run after signing with FOXY_UPDATE_DIR set to the release directory"]
     fn verify_release_package() -> Result<()> {
         let folder = PathBuf::from(std::env::var("FOXY_UPDATE_DIR")?);
-        let manifest = serde_json::from_slice(&fs::read(folder.join("latest.json"))?)?;
+        let manifest = serde_json::from_slice(&fs::read(folder.join("latest-v2.json"))?)?;
+        let legacy = serde_json::from_slice(&fs::read(folder.join("latest.json"))?)?;
+        let old = test_updater(true)?
+            .restore_update(legacy)?
+            .context("missing legacy offer")?;
         let mut update = mock_updater()?
             .restore_update(manifest)?
             .context("expected newer release")?;
@@ -407,6 +438,8 @@ mod tests {
         assert_eq!(size, bytes.len() as u64);
         assert_eq!(offer.digest, format!("{:x}", Sha256::digest(&bytes)));
         update.verify(&bytes)?;
+        check_legacy_manifest(&update, &old)?;
+        old.verify(&bytes)?;
         bytes[0] ^= 1;
         assert!(update.verify(&bytes).is_err());
         bytes[0] ^= 1;

@@ -29,16 +29,20 @@ try {
 }
 $signature = (Get-Content -Raw -LiteralPath ($file.FullName + '.sig')).Trim()
 if (!$signature -or (Get-FileHash -LiteralPath $file.FullName).Hash -ne $digest) { throw 'Invalid signing output' }
-@{
+$manifest = @{
     version = $version
     platforms = @{
         'windows-x86_64' = @{
-            url = "https://github.com/igry21917-creator/FoxyLauncher/releases/download/v$version/$name"
+            url = "https://github.com/FoxyDevStudio/FoxyLauncher/releases/download/v$version/$name"
             signature = $signature
             sha256 = $digest
             size = $file.Length
         }
     }
-} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $Directory 'latest.json') -Encoding utf8NoBOM
+}
+$manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $Directory 'latest-v2.json') -Encoding utf8NoBOM
+# Versions 0.1.3-0.1.5 pin the exact old URL before following GitHub's redirect.
+$manifest.platforms.'windows-x86_64'.url = "https://github.com/igry21917-creator/FoxyLauncher/releases/download/v$version/$name"
+$manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $Directory 'latest.json') -Encoding utf8NoBOM
 "$digest  $name" | Set-Content -LiteralPath (Join-Path $Directory 'SHA256SUMS.txt') -Encoding ascii
 Write-Host "Signed Tauri update for $name"

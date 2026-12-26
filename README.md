@@ -2,7 +2,7 @@
 
 Лаунчер Minecraft для Windows x64 с профилями, редактором скинов, сборками, схематиками и 3D-маскотом. Интерфейс построен на TypeScript и Three.js, ядро написано на Rust и использует Tauri v2.
 
-[Скачать установщик для Windows](https://github.com/igry21917-creator/FoxyLauncher/releases/latest) · [FoxyLauncher Hub](https://foxy-web-alpha.vercel.app)
+[Скачать установщик для Windows](https://github.com/FoxyDevStudio/FoxyLauncher/releases/latest) · [FoxyLauncher Hub](https://foxy-web-alpha.vercel.app)
 
 [Code signing policy](CODE_SIGNING.md) · [Конфиденциальность](PRIVACY.md) · [Выпуск через GitHub Actions](SIGNING.md)
 
