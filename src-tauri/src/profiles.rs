@@ -4,7 +4,7 @@ pub(crate) mod library;
 pub(crate) mod migration;
 pub(crate) mod packs;
 pub(crate) mod schematics;
-use crate::{atomic_file, game, Arms, Inner, Preferences, Profile, Store};
+use crate::{game, recovery, Arms, Inner, Preferences, Profile, Store};
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -24,12 +24,29 @@ pub(crate) struct Account {
 }
 
 fn write(dir: &Path, name: &str, data: &impl Serialize) -> Result<()> {
-    atomic_file(dir, &dir.join(name), &serde_json::to_vec_pretty(data)?).map_err(anyhow::Error::msg)
+    recovery::save(&dir.join(name), &serde_json::to_vec_pretty(data)?)
+}
+
+fn load_accounts(folder: &Path) -> Result<Option<Vec<Account>>> {
+    recovery::load(&folder.join("accounts.json"), |bytes| {
+        let list: Vec<Account> = serde_json::from_slice(bytes)?;
+        ensure!(
+            list.iter().filter(|a| a.active).count() == 1,
+            "Invalid active account"
+        );
+        ensure!(
+            list.iter()
+                .all(|a| !a.id.is_empty() && !a.username.is_empty()),
+            "Invalid account"
+        );
+        Ok(list)
+    })
 }
 
 pub(crate) fn accounts(folder: &Path) -> crate::Result<Vec<Account>> {
-    let bytes = fs::read(folder.join("accounts.json")).map_err(|e| e.to_string())?;
-    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+    load_accounts(folder)
+        .and_then(|list| list.context("Missing accounts"))
+        .map_err(|e| e.to_string())
 }
 
 fn apply_account(profile: &mut Profile, list: &[Account]) -> Result<()> {
@@ -44,7 +61,9 @@ fn apply_account(profile: &mut Profile, list: &[Account]) -> Result<()> {
 }
 
 pub(crate) fn restore(folder: &Path, root: &Path, profile: &mut Profile) -> Result<()> {
-    if !folder.join("accounts.json").try_exists()? {
+    if let Some(list) = load_accounts(folder)? {
+        apply_account(profile, &list)?;
+    } else {
         let first = Account {
             id: Uuid::new_v4().to_string(),
             username: profile.prefs.nickname.clone(),
@@ -54,7 +73,6 @@ pub(crate) fn restore(folder: &Path, root: &Path, profile: &mut Profile) -> Resu
         };
         write(folder, "accounts.json", &[first])?;
     }
-    apply_account(profile, &accounts(folder).map_err(anyhow::Error::msg)?)?;
     let p = &mut profile.prefs;
     if p.instance.is_empty() {
         p.base_memory = p.memory;
@@ -198,9 +216,18 @@ pub(crate) fn game_dir(root: &Path, id: &str) -> Result<PathBuf> {
 }
 fn read_instance(root: &Path, id: &str) -> Result<Instance> {
     let dir = game_dir(root, id)?;
-    let spec: Instance = serde_json::from_slice(&fs::read(dir.join("instance.json"))?)?;
-    ensure!(spec.id == id, "Invalid instance metadata");
-    Ok(spec)
+    recovery::load(&dir.join("instance.json"), |bytes| {
+        let spec: Instance = serde_json::from_slice(bytes)?;
+        ensure!(
+            spec.id == id && !spec.name.is_empty(),
+            "Invalid instance metadata"
+        );
+        let mut prefs = Preferences::default();
+        spec.apply(&mut prefs);
+        game::validate_settings(&prefs).map_err(anyhow::Error::msg)?;
+        Ok(spec)
+    })?
+    .context("Missing instance metadata")
 }
 
 pub(crate) fn instance_name(root: &Path, id: &str) -> String {
@@ -436,6 +463,61 @@ mod tests {
         }
     }
     #[test]
+    fn restore_recovers_profile_and_active_account_together() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let folder = dir.path();
+        let mut profile = Profile::default();
+        profile.prefs.memory = 4096;
+        profile.prefs.nickname = "Alex".into();
+        fs::write(folder.join("profile.json"), serde_json::to_vec(&profile)?)?;
+        let mut profile = crate::load_profile_file(folder)?;
+        restore(folder, folder, &mut profile)?;
+        let mut list = load_accounts(folder)?.context("Missing accounts")?;
+        change_account(&mut list, "add", "", "Steve")?;
+        write(folder, "accounts.json", &list)?;
+        for account in &mut list {
+            account.active = false;
+        }
+        fs::write(folder.join("accounts.json"), serde_json::to_vec(&list)?)?;
+        fs::write(folder.join("profile.json"), [0; 169])?;
+        let mut restored = crate::load_profile_file(folder)?;
+        restore(folder, folder, &mut restored)?;
+        assert_eq!(restored.prefs.memory, 4096);
+        assert_eq!(restored.prefs.nickname, "Steve");
+        assert_eq!(load_accounts(folder)?.context("Missing accounts")?.len(), 2);
+        for name in ["accounts.json", "profile.json"] {
+            assert_eq!(
+                fs::read(folder.join(name))?,
+                fs::read(folder.join(format!("{name}.bak")))?
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn startup_without_usable_copies_preserves_damaged_data() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let folder = dir.path();
+        for name in ["accounts.json", "profile.json"] {
+            fs::write(folder.join(name), b"{}")?;
+            fs::write(folder.join(format!("{name}.bak")), b"broken")?;
+        }
+        let mut profile = crate::load_profile_file(folder)?;
+        restore(folder, folder, &mut profile)?;
+        assert_eq!(profile.prefs.nickname, "FoxPlayer");
+        assert_eq!(load_accounts(folder)?.context("Missing accounts")?.len(), 1);
+        let damaged = fs::read_dir(folder)?.collect::<std::io::Result<Vec<_>>>()?;
+        assert_eq!(
+            damaged
+                .iter()
+                .filter(|e| e.file_name().to_string_lossy().contains(".corrupt-"))
+                .count(),
+            4
+        );
+        Ok(())
+    }
+
+    #[test]
     fn account_migration_and_switch() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let store = store(tmp.path());
@@ -495,6 +577,7 @@ mod tests {
         prefs.loader = "optifine".into();
         prefs.build = "HD_U_J1".into();
         activate_optifine(&store, prefs)?;
+        fs::write(path.join("instance.json"), b"truncated")?;
         let updated = read_instance(&store.minecraft, &item.id)?;
         assert_eq!(updated.loader, "optifine");
         assert_eq!(updated.loader_version, "HD_U_J1");

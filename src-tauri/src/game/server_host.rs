@@ -77,12 +77,10 @@ fn copy_mods(source: &Path, dir: &Path) -> Result<()> {
     // The legacy manifest stored only names and cannot prove a file still
     // belongs to the launcher. Never overwrite or remove a legacy-only entry.
     let manifest = dir.join("foxy-mods-v2.json");
-    let previous: BTreeMap<String, String> = if let Some(meta) = metadata(&manifest)? {
-        ensure!(meta.is_file() && !reparse_point(&meta), "Invalid managed mod manifest");
-        serde_json::from_slice(&fs::read(&manifest)?)?
-    } else {
-        BTreeMap::new()
-    };
+    let previous = crate::recovery::load(&manifest, |bytes| {
+        Ok(serde_json::from_slice::<BTreeMap<String, String>>(bytes)?)
+    })?
+    .unwrap_or_default();
     let mut next = BTreeMap::new();
     let mut seen = BTreeSet::new();
     if source.is_dir() {
@@ -133,10 +131,7 @@ fn copy_mods(source: &Path, dir: &Path) -> Result<()> {
             }
         }
     }
-    let manifest_temp = tempfile::NamedTempFile::new_in(dir)?;
-    serde_json::to_writer(manifest_temp.as_file(), &next)?;
-    manifest_temp.persist(manifest)?;
-    Ok(())
+    crate::recovery::save(&manifest, &serde_json::to_vec(&next)?)
 }
 fn whitelist(dir: &Path, names: &[String]) -> Result<()> {
     let players = names
@@ -395,6 +390,7 @@ mod tests {
         assert_eq!(fs::read_to_string(dest.join("manual.jar"))?, "manual");
         assert_eq!(fs::read_to_string(dest.join("legacy.jar"))?, "legacy");
         assert_eq!(fs::read_to_string(dest.join("managed.jar"))?, "client v1");
+        fs::write(server.join("foxy-mods-v2.json"), b"damaged")?;
         fs::write(dest.join("edited.jar"), "user edit")?;
         fs::write(source.join("managed.jar"), "client v2")?;
         fs::write(source.join("edited.jar"), "new client")?;

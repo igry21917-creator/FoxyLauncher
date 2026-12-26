@@ -202,11 +202,9 @@ pub(super) async fn start(store: &Store, p: &Preferences) -> Result<Option<Proxy
     else {
         return Ok(None);
     };
-    let path = store
-        .folder
-        .join(crate::local_skin(&file).map_err(anyhow::Error::msg)?);
-    let skin = fs::read(path)?;
-    crate::validate_png(&skin).map_err(anyhow::Error::msg)?;
+    let Some(skin) = crate::load_skin_file(&store.folder, &file)? else {
+        return Ok(None);
+    };
     let cape = store
         .folder
         .join("capes")

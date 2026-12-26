@@ -286,15 +286,13 @@ fn jar(name: &str) -> Result<&str> {
 
 type Registry = BTreeMap<String, String>;
 fn registry(dir: &Path) -> Result<Registry> {
-    let path = dir.join(".foxy.json");
-    if !path.exists() {
-        return Ok(Registry::new());
-    }
-    Ok(serde_json::from_slice(&fs::read(path)?)?)
+    Ok(crate::recovery::load(&dir.join(".foxy.json"), |bytes| {
+        Ok(serde_json::from_slice::<Registry>(bytes)?)
+    })?
+    .unwrap_or_default())
 }
 fn save(dir: &Path, map: &Registry) -> Result<()> {
-    crate::atomic_file(dir, &dir.join(".foxy.json"), &serde_json::to_vec(map)?)
-        .map_err(anyhow::Error::msg)
+    crate::recovery::save(&dir.join(".foxy.json"), &serde_json::to_vec(map)?)
 }
 
 fn mods_dir(root: &Path, p: &Preferences) -> Result<PathBuf> {
@@ -1457,6 +1455,19 @@ mod tests {
             assert!(zip_name(name).is_err(), "{name}");
         }
         assert!(zip_name("My shader (1).ZIP").is_ok());
+    }
+
+    #[test]
+    fn registry_restores_deleted_index_without_changing_mods() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let map = Registry::from([("mod.jar".into(), "project".into())]);
+        fs::write(root.join("mod.jar"), b"untouched")?;
+        save(root, &map)?;
+        fs::remove_file(root.join(".foxy.json"))?;
+        assert_eq!(registry(root)?, map);
+        assert_eq!(fs::read(root.join("mod.jar"))?, b"untouched");
+        Ok(())
     }
 
     #[test]

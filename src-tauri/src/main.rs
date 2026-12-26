@@ -6,8 +6,9 @@ mod game;
 mod links;
 mod presence;
 mod profiles;
-mod streak;
+mod recovery;
 mod social;
+mod streak;
 mod update;
 mod weather;
 
@@ -131,11 +132,24 @@ impl Store {
     }
     fn commit(&self, state: &mut Inner, next: Profile) -> Result<()> {
         let bytes = serde_json::to_vec_pretty(&next).map_err(|e| e.to_string())?;
-        atomic_file(&self.folder, &self.folder.join("profile.json"), &bytes)?;
+        recovery::save(&self.folder.join("profile.json"), &bytes).map_err(|e| e.to_string())?;
         state.profile = next;
         Ok(())
     }
 }
+fn load_profile_file(folder: &Path) -> anyhow::Result<Profile> {
+    let path = folder.join("profile.json");
+    let profile = recovery::load(&path, |bytes| {
+        // Profile uses serde defaults for older versions, so even {} would otherwise pass.
+        let data: serde_json::Value = serde_json::from_slice(bytes)?;
+        anyhow::ensure!(data["prefs"].is_object(), "Missing preferences");
+        let profile: Profile = serde_json::from_value(data)?;
+        game::validate_settings(&profile.prefs).map_err(anyhow::Error::msg)?;
+        Ok(profile)
+    })?;
+    Ok(profile.unwrap_or_default())
+}
+
 fn minecraft_dir(data: &Path) -> std::io::Result<PathBuf> {
     let current = data.join("FoxyLauncher");
     let legacy = data.join("PineLauncher");
@@ -191,7 +205,10 @@ fn load_profile(app: AppHandle, store: State<Store>) -> Result<Snapshot> {
     Ok(Snapshot {
         default_dir: app.path().data_dir().map_err(|e| e.to_string())?
             .join("FoxyLauncher").join("minecraft"),
-        has_background: background::directory(&store).join(background::FILE).is_file(),
+        has_background: {
+            let path = background::directory(&store).join(background::FILE);
+            path.is_file() || path.with_added_extension("bak").is_file()
+        },
         profile: s.profile.clone(),
         status: s.status.clone(),
     })
@@ -219,6 +236,27 @@ fn save_profile(mut prefs: Preferences, store: State<Store>) -> Result<()> {
     next.prefs = prefs;
     store.commit(&mut s, next)
 }
+fn load_skin_file(folder: &Path, name: &str) -> anyhow::Result<Option<Vec<u8>>> {
+    let path = folder.join(local_skin(name).map_err(anyhow::Error::msg)?);
+    recovery::load(&path, |bytes| {
+        validate_png(bytes).map_err(anyhow::Error::msg)?;
+        Ok(bytes.to_vec())
+    })
+}
+
+#[test]
+fn restores_valid_skin_without_trusting_a_corrupt_png() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let name = "skin-test.png";
+    let path = dir.path().join(name);
+    image::RgbImage::new(64, 64).save(&path)?;
+    let initial = load_skin_file(dir.path(), name)?;
+    assert!(initial.is_some());
+    fs::write(&path, b"broken")?;
+    assert_eq!(load_skin_file(dir.path(), name)?, initial);
+    Ok(())
+}
+
 fn validate_png(bytes: &[u8]) -> Result<()> {
     validate_skin_size(bytes, false)
 }
@@ -250,9 +288,10 @@ fn read_skin(account: Option<String>, store: State<Store>) -> Result<Option<Vec<
     } else {
         s.profile.skin.clone()
     };
-    skin.as_deref()
-        .map(|name| fs::read(store.folder.join(local_skin(name)?)).map_err(|e| e.to_string()))
-        .transpose()
+    match skin {
+        Some(name) => load_skin_file(&store.folder, &name).map_err(|e| e.to_string()),
+        None => Ok(None),
+    }
 }
 #[tauri::command]
 fn set_skin(
@@ -278,6 +317,9 @@ fn set_skin(
             .and_then(|_| file.as_file().sync_all())
             .map_err(|e| e.to_string())?;
         let (_, path) = file.keep().map_err(|e| e.to_string())?;
+        if let Err(e) = atomic_file(&store.folder, &path.with_added_extension("bak"), &data) {
+            eprintln!("Skin backup unavailable: {e}");
+        }
         next.skin = path.file_name().map(|p| p.to_string_lossy().into_owned());
         fresh = Some(path);
     } else {
@@ -286,6 +328,7 @@ fn set_skin(
     next.prefs.arms = arms;
     if let Err(e) = profiles::save_skin(&store, &mut s, next) {
         if let Some(path) = fresh {
+            let _ = fs::remove_file(path.with_added_extension("bak"));
             let _ = fs::remove_file(path);
         }
         return Err(e);
@@ -293,7 +336,9 @@ fn set_skin(
     let current = s.profile.skin.clone();
     drop(s);
     if let Some(name) = previous.and_then(|n| local_skin(&n).ok().map(str::to_owned)) {
-        let _ = fs::remove_file(store.folder.join(name));
+        let path = store.folder.join(name);
+        let _ = fs::remove_file(path.with_added_extension("bak"));
+        let _ = fs::remove_file(path);
     }
     app.emit("mascot:skin-changed", &current)
         .map_err(|e| e.to_string())?;
@@ -319,11 +364,7 @@ fn main() -> tauri::Result<()> {
         .setup(|app| {
             let folder = app.path().app_data_dir()?;
             fs::create_dir_all(&folder)?;
-            let mut profile = match fs::read(folder.join("profile.json")) {
-                Ok(b) => serde_json::from_slice(&b)?,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Profile::default(),
-                Err(e) => return Err(e.into()),
-            };
+            let mut profile = load_profile_file(&folder)?;
             let minecraft = minecraft_dir(&app.path().data_dir()?)?;
             profiles::restore(&folder, &minecraft, &mut profile)?;
             profile.installed.retain(|id| {

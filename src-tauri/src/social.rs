@@ -265,17 +265,18 @@ fn valid_address(s: &str, relay: &str) -> bool {
 }
 fn load_cache(dir: &Path, project: &str) -> Result<Cache> {
     let path = dir.join("friends.json");
-    match fs::read(&path) {
-        Ok(bytes) => match serde_json::from_slice::<Cache>(&bytes) {
-            Ok(cache) => return Ok(cache),
-            Err(error) => {
-                let backup = dir.join(format!("friends.corrupt-{}.bak", Uuid::new_v4()));
-                fs::rename(&path, backup).context("Back up damaged friends cache")?;
-                eprintln!("Rebuilding damaged friends.json ({:?})", error.classify());
-            }
+    // Only save() may seed the backup, after migration removes legacy refresh tokens.
+    if let Some(cache) = crate::recovery::recover(
+        &path,
+        |bytes| {
+            let cache: Cache = serde_json::from_slice(bytes)?;
+            Uuid::parse_str(&cache.friend_id)?;
+            ensure!(cache.digits < 10000, "Invalid friend code");
+            Ok(cache)
         },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error.into()),
+        false,
+    )? {
+        return Ok(cache);
     }
     let id = Uuid::new_v4();
     Ok(Cache {
@@ -297,11 +298,7 @@ fn save(path: &Path, cache: &Cache) -> Result<()> {
         ..Cache::default()
     };
     offline(&mut disk);
-    let temp = tempfile::NamedTempFile::new_in(path)?;
-    serde_json::to_writer(temp.as_file(), &disk)?;
-    temp.as_file().sync_all()?;
-    temp.persist(path.join("friends.json"))?;
-    Ok(())
+    crate::recovery::save(&path.join("friends.json"), &serde_json::to_vec(&disk)?)
 }
 fn code(c: &Cache, store: &Store) -> crate::Result<String> {
     Ok(format!(
@@ -1000,6 +997,10 @@ mod tests {
         save(dir.path(), &cache)?;
         let sanitized = fs::read_to_string(dir.path().join("friends.json"))?;
         assert!(!sanitized.contains("refresh") && !sanitized.contains(fixture));
+        assert_eq!(
+            fs::read_to_string(dir.path().join("friends.json.bak"))?,
+            sanitized
+        );
         Ok(())
     }
 
@@ -1049,7 +1050,9 @@ mod tests {
             assert_eq!(fs::read(backup.path())?, bytes);
             save(path, &cache)?;
             assert_eq!(load_cache(path, project)?.friend_id, cache.friend_id);
-            assert_eq!(fs::read_dir(path)?.count(), 2);
+            assert_eq!(fs::read_dir(path)?.count(), 3);
+            fs::write(path.join("friends.json"), b"{}")?;
+            assert_eq!(load_cache(path, project)?.friend_id, cache.friend_id);
         }
         Ok(())
     }

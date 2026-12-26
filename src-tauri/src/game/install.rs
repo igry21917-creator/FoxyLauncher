@@ -15,28 +15,29 @@ const MANIFEST: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_
 
 pub(super) async fn versions(root: &Path, refresh: bool) -> Result<Vec<Value>> {
     let path = root.join("version_manifest_v2.json");
-    let cached = || -> Result<Value> { Ok(serde_json::from_slice(&fs::read(&path)?)?) };
-    let data = if !refresh && path.is_file() {
-        cached()?
-    } else {
-        let online: Result<Value> = async {
-            let data = download::client()?
-                .get(MANIFEST)
-                .send()
-                .await?
-                .error_for_status()?
-                .json::<Value>()
-                .await?;
-            ensure!(data["versions"].is_array(), "Invalid version manifest");
-            fs::create_dir_all(root)?;
-            crate::atomic_file(root, &path, &serde_json::to_vec(&data)?)
-                .map_err(anyhow::Error::msg)?;
-            Ok(data)
-        }
-        .await;
-        match online {
-            Ok(data) => data,
-            Err(e) => cached().map_err(|_| e)?,
+    let cached = crate::recovery::load(&path, |bytes| {
+        let data: Value = serde_json::from_slice(bytes)?;
+        ensure!(data["versions"].is_array(), "Invalid version manifest");
+        Ok(data)
+    })?;
+    let data = match cached {
+        Some(data) if !refresh => data,
+        cached => {
+            let online: Result<Value> = async {
+                let data = download::client()?
+                    .get(MANIFEST)
+                    .send()
+                    .await?
+                    .error_for_status()?
+                    .json::<Value>()
+                    .await?;
+                ensure!(data["versions"].is_array(), "Invalid version manifest");
+                fs::create_dir_all(root)?;
+                crate::recovery::save(&path, &serde_json::to_vec(&data)?)?;
+                Ok(data)
+            }
+            .await;
+            online.or_else(|e| cached.ok_or(e))?
         }
     };
     Ok(data["versions"]
@@ -389,6 +390,19 @@ mod tests {
         assert!(args.windows(2).any(|p| p == ["--accessToken", "0"]));
         assert!(args.windows(2).any(|p| p == ["--username", "Steve"]));
         assert!(args.iter().any(|s| s == &root.to_string_lossy()));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn restores_versions_without_network() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let path = root.path().join("version_manifest_v2.json");
+        let valid = br#"{"versions":[{"id":"1.21.1"}]}"#;
+        fs::write(&path, valid)?;
+        assert_eq!(versions(root.path(), false).await?.len(), 1);
+        fs::write(&path, b"{}")?;
+        assert_eq!(versions(root.path(), false).await?[0]["id"], "1.21.1");
+        assert_eq!(fs::read(path)?, valid);
         Ok(())
     }
 

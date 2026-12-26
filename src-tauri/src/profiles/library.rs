@@ -6,7 +6,7 @@ use std::{
 };
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
-pub(super) fn check(path: &Path) -> Result<()> {
+pub(crate) fn check(path: &Path) -> Result<()> {
     if path.try_exists()? || path.is_symlink() {
         let meta = path.symlink_metadata()?;
         ensure!(!meta.is_symlink(), "Linked path: {}", path.display());
